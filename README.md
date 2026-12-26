@@ -128,6 +128,20 @@ Everything resets (page-cache patch, thresholds, swelling control). Re-run: inst
 4. Writing `batt_swelling_control=1` disables `SEC_BAT_CURRENT_EVENT_LOW_TEMP_SWELLING` current reduction (default caps charge current at 300 mA below 5 °C) and its SystemUI slow-charging notification.
 5. `dumpsys battery reset` unfreezes framework BatteryService so the level/current update normally.
 
+## Overheating after the bypass (important)
+
+Because the battery thermistor is physically missing, the kernel always reads `batt_temp = -200`. Lowering `batt_temp_table` makes it charge, but it also means:
+- the high-temperature battery cutoffs (`50 / 48 °C`) can never trigger - the phone cannot see real battery heat;
+- `batt_swelling_control = 1` removes the low-temperature current cap, so a wall fast charger can push much more current than the 300 mA cap.
+
+Likely causes of overheating: missing battery temp feedback + fast charger / high current, plus an aged battery (`mSavedBatteryAsoc: 74` in `dumpsys battery`), CPU/GPU load while charging, case/ambient heat.
+
+Safe options:
+1. **Slow charge only while the sensor is missing.** Write `0` instead of `1` to `batt_swelling_control` to restore the ~300 mA low-temperature current cap (safe, but the "slow charging because cold" notification comes back). Or use PC USB / a 5 V 0.5-1 A charger with the screen off, no gaming, case removed. Do not use fast charging unattended; stop if the back gets hot, swollen or smells.
+2. **True permanent fix (no root, no wipe):** replace the wireless charging coil / NFC flex with its NTC thermistor, or solder a proper NTC thermistor back to the pads. This restores real battery temperature, gives high/low temperature protection back and makes charging work from boot. A fixed resistor keeps charging permanent but still leaves the phone blind to battery heat.
+3. **Permanent software root (requires bootloader unlock -> full data wipe + Knox trip, backup/restore needed):** Magisk/KernelSU boot script writes `batt_temp_table` and `batt_swelling_control` at boot and can add a thermal guard using the charger/USB/CPU temperature sensors. This is not a no-wipe option.
+4. There is no known no-root/no-wipe way to make this survive a reboot: DirtyInit modifies RAM page cache only. A PC-side startup script can re-apply it automatically while the phone stays connected to that PC, but it is not standalone.
+
 ## Safety / limitations
 
 - The battery temperature sensor is physically missing. **High-temperature battery protection is effectively disabled too** because the driver always sees -20 °C. Charge slowly/monitored, do not leave unattended, do not game while charging, stop if the phone gets hot, swollen, or smells unusual.
